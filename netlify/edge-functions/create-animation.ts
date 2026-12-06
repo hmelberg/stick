@@ -24,7 +24,7 @@
    The client accumulates the text events into the JSON document. */
 import { streamAnthropic } from "./_lib/anthropic.ts";
 import { checkRateLimit } from "./_lib/rate-limit.ts";
-import { clientIp, type IpContext, timingSafeEqual } from "./_lib/auth.ts";
+import { clientIp, type IpContext, timingSafeEqual, userHasAiAccess } from "./_lib/auth.ts";
 import { buildPrompt } from "./_lib/prompt.ts";
 import { STICK_SYSTEM_PROMPT } from "./_lib/stick-prompt.ts";
 
@@ -82,7 +82,9 @@ export default async (request: Request, context: IpContext): Promise<Response> =
         });
         if (resp.ok) {
           const data = await resp.json();
-          if (data && (data.user || data.principal_kind === "service_token" || data.principal_kind === "anonymous")) {
+          // Login is open to any email; only whitelisted (non-"free", unexpired)
+          // users, admins, service tokens and owner-issued shared codes pass.
+          if (data && (userHasAiAccess(data.user) || data.principal_kind === "service_token" || data.principal_kind === "anonymous")) {
             authenticated = true;
           }
         }

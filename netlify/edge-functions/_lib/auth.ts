@@ -41,3 +41,22 @@ export interface IpContext {
 export function clientIp(request: Request, context?: IpContext): string {
   return (context?.ip ?? "") || (request.headers.get("x-nf-client-connection-ip") ?? "");
 }
+
+/**
+ * Anvil login is open to any email (magic link); a non-whitelisted email gets
+ * category "free". Being logged in is therefore NOT enough to spend our LLM
+ * key: require admin/superuser, or a non-free category that hasn't expired.
+ * Mirrors microdata-api server_code/llm_access.py.
+ */
+export function userHasAiAccess(user: unknown, now: number = Date.now()): boolean {
+  if (!user || typeof user !== "object") return false;
+  const u = user as Record<string, unknown>;
+  if (u.is_admin === true || u.is_superuser === true) return true;
+  const cat = typeof u.category === "string" ? u.category : "";
+  if (cat === "" || cat === "free") return false;
+  if (typeof u.expires_at === "string" && u.expires_at) {
+    const t = Date.parse(u.expires_at);
+    if (!Number.isNaN(t) && t <= now) return false;
+  }
+  return true;
+}
