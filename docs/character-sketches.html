@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>stick — character sketches</title>
+<style>
+  :root { --paper: #f7f2e9; --ink: #26262e; --muted: #6b6b78; --line: #e2dac9; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font: 700 30px/1.1 Georgia, serif; margin: 0 0 4px; }
+  h2 { font: 700 19px/1.2 Georgia, serif; margin: 30px 0 2px; }
+  p { margin: 4px 0 6px; color: #43434f; max-width: 70ch; }
+  .note { color: var(--muted); font-size: 14px; }
+  svg { display: block; width: 100%; height: auto; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #fbf8f1; }
+  .cols { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; font-size: 13px; color: var(--muted); margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Character sketches</h1>
+  <p class="note">Throwaway drawings, not engine code. Every figure in a column uses the <em>same skeleton pose</em>; only the way it is drawn changes — which is how the engine already works.</p>
+
+  <div class="cols"><span>neutral</span><span>happy</span><span>sad</span><span>angry</span><span>surprised</span></div>
+
+  <h2>E · Loose pen <span style="font-weight:400;color:#b9791a">— new</span></h2>
+  <p>B's expressive face on a plain stick body. Drawn as if with one quick pen: lines swell and thin, the head is a loop that overshoots, the eyes never match, joints don't quite meet, and a wash of colour sits slightly off the outline.</p>
+  <svg id="rowE" viewBox="0 0 620 150"></svg>
+  <p style="margin-top:14px">The same pen, six people — told apart by head loop, eye quirk, height, tint and a few strokes of hair. The fourth is in profile, mid-stride.</p>
+  <svg id="rowE2" viewBox="0 0 620 172"></svg>
+
+  <h2>A · Dots</h2>
+  <p>Two dots for eyes, a mouth only when it has something to say. Posture carries the feeling. Noodle limbs, heavier spine.</p>
+  <svg id="rowA" viewBox="0 0 620 150"></svg>
+
+  <h2>B · Big eyes</h2>
+  <p>Loud cartoon face on a small body: oversized eyes, wide mouth, mitten hands, shoes. Reads from far away; the most "funny".</p>
+  <svg id="rowB" viewBox="0 0 620 150"></svg>
+
+  <h2>C · Brush</h2>
+  <p>No face at all. Tapered ink strokes and one accent colour; everything is gesture. The most "artist's sketchbook".</p>
+  <svg id="rowC" viewBox="0 0 620 150"></svg>
+
+  <h2>D · Shapes</h2>
+  <p>A coloured body shape and a head that is not always a circle. The dot face from A, set slightly off-centre.</p>
+  <svg id="rowD" viewBox="0 0 620 150"></svg>
+
+  <h2>A cast, not a figure</h2>
+  <p>The same drawing rules (A's face, D's bodies) applied to six people who differ in silhouette: head shape, build, height, one signature detail, and how they stand.</p>
+  <svg id="cast" viewBox="0 0 620 172"></svg>
+  <div class="cols" style="grid-template-columns: repeat(6, 1fr); margin-top: 6px"><span>Pip</span><span>Mo</span><span>Bea</span><span>Gus</span><span>Zed</span><span>Nan</span></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg', INK = '#26262e', PAPER = '#fbf8f1', RED = '#c8402f';
+  const S = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const P = p => p[0].toFixed(1) + ' ' + p[1].toFixed(1);
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const thru = (a, m, b) => [2 * m[0] - (a[0] + b[0]) / 2, 2 * m[1] - (a[1] + b[1]) / 2]; // control so the curve passes through m
+  const qd = (a, m, b) => `M ${P(a)} Q ${P(thru(a, m, b))} ${P(b)}`;
+  const qpts = (a, c, b, n = 16) => { const o = []; for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t; o.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]); } return o; };
+  // a filled stroke whose width runs from w0 to w1 along the points
+  function taper(pts, w0, w1) {
+    const L = [], R = [], n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      const tx = b[0] - a[0], ty = b[1] - a[1], len = Math.hypot(tx, ty) || 1;
+      const w = (w0 + (w1 - w0) * (i / (n - 1))) / 2, nx = -ty / len * w, ny = tx / len * w;
+      L.push([pts[i][0] + nx, pts[i][1] + ny]); R.unshift([pts[i][0] - nx, pts[i][1] - ny]);
+    }
+    return 'M ' + L.concat(R).map(P).join(' L ') + ' Z';
+  }
+  const line = (g, d, w, extra) => S('path', Object.assign({ d, fill: 'none', stroke: INK, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, extra || {}), g);
+
+  /* One skeleton per feeling (feet at 0,0; up is negative y; about 105 tall). */
+  const POSES = {
+    neutral:   { hip: [0, -46], ctrl: [1, -63],  neck: [0, -80],  head: [0, -93],  tilt: 0,
+                 armL: [[-9, -64], [-11, -48]], armR: [[9, -64], [11, -48]], legL: [[-5, -23], [-8, 0]], legR: [[5, -23], [8, 0]] },
+    happy:     { hip: [0, -48], ctrl: [4, -65],  neck: [-2, -83], head: [-4, -96], tilt: -9,
+                 armL: [[-15, -90], [-23, -105]], armR: [[12, -92], [21, -106]], legL: [[-7, -25], [-12, -2]], legR: [[9, -28], [15, -9]] },
+    sad:       { hip: [0, -44], ctrl: [-4, -62], neck: [8, -73],  head: [14, -82], tilt: 24,
+                 armL: [[6, -59], [5, -43]], armR: [[11, -58], [11, -42]], legL: [[-2, -22], [-4, 0]], legR: [[3, -22], [4, 0]] },
+    angry:     { hip: [0, -45], ctrl: [0, -62],  neck: [4, -79],  head: [8, -91],  tilt: 8,
+                 armL: [[-14, -66], [-3, -51]], armR: [[19, -63], [4, -50]], legL: [[-8, -23], [-14, 0]], legR: [[8, -23], [14, 0]] },
+    surprised: { hip: [0, -46], ctrl: [3, -63],  neck: [-4, -80], head: [-7, -93], tilt: -7,
+                 armL: [[-17, -73], [-25, -86]], armR: [[11, -71], [21, -82]], legL: [[-6, -23], [-11, 0]], legR: [[5, -24], [9, 0]] },
+  };
+  const MOODS = ['neutral', 'happy', 'sad', 'angry', 'surprised'];
+  const shoulder = p => lerp(p.neck, p.hip, 0.1);
+  const footDir = (p, f) => (f[0] - p.hip[0] >= 0 ? 1 : -1);
+  const headG = (g, c, tilt) => S('g', { transform: `translate(${P(c).replace(' ', ',')}) rotate(${tilt})` }, g);
+
+  /* The dot face: eyes always, everything else only when the feeling needs it. */
+  function faceDots(g, mood, o) {
+    o = o || {};
+    const ex = o.ex || 0, ey = o.ey == null ? 1.5 : o.ey, sp = o.sp || 4.4, er = o.er || 1.7;
+    const dot = (x, r) => S('circle', { cx: x, cy: ey, r: r || er, fill: INK }, g);
+    dot(ex - sp, mood === 'surprised' ? er * 1.15 : 0); dot(ex + sp, mood === 'surprised' ? er * 1.15 : 0);
+    const w = 1.6;
+    if (mood === 'happy') line(g, `M ${ex - 3.4} ${ey + 5} Q ${ex} ${ey + 9} ${ex + 3.4} ${ey + 5}`, w);
+    if (mood === 'sad') {
+      line(g, `M ${ex - sp - 2.4} ${ey - 3.2} L ${ex - sp + 1.6} ${ey - 5.2}`, w); line(g, `M ${ex + sp + 2.4} ${ey - 3.2} L ${ex + sp - 1.6} ${ey - 5.2}`, w);
+      line(g, `M ${ex - 2.4} ${ey + 7} Q ${ex} ${ey + 5.2} ${ex + 2.4} ${ey + 7}`, w);
+    }
+    if (mood === 'angry') {
+      line(g, `M ${ex - sp - 2.8} ${ey - 5} L ${ex - sp + 2.2} ${ey - 2.3}`, w + 0.4); line(g, `M ${ex + sp + 2.8} ${ey - 5} L ${ex + sp - 2.2} ${ey - 2.3}`, w + 0.4);
+      line(g, `M ${ex - 2.6} ${ey + 6.4} L ${ex + 2.6} ${ey + 6.4}`, w);
+    }
+    if (mood === 'surprised') S('ellipse', { cx: ex, cy: ey + 6.6, rx: 1.7, ry: 2.1, fill: 'none', stroke: INK, 'stroke-width': 1.5 }, g);
+  }
+  const ticks = (g, c, r) => [[-0.9, -0.9], [0, -1.25], [0.9, -0.9]].forEach(([dx, dy]) =>
+    line(g, `M ${c[0] + dx * (r + 4)} ${c[1] + dy * (r + 4)} L ${c[0] + dx * (r + 9)} ${c[1] + dy * (r + 9)}`, 1.6));
+
+  /* ---- A · Dots ---- */
+  function drawA(g, p, mood) {
+    const sh = shoulder(p);
+    for (const leg of [p.legL, p.legR]) {
+      line(g, qd(p.hip, leg[0], leg[1]), 3.4);
+      line(g, `M ${P(leg[1])} l ${footDir(p, leg[1]) * 5} 0`, 3.4);
+    }
+    line(g, `M ${P(p.hip)} Q ${P(p.ctrl)} ${P(p.neck)} L ${P(p.head)}`, 4.4);
+    line(g, qd(sh, p.armL[0], p.armL[1]), 3.2); line(g, qd(sh, p.armR[0], p.armR[1]), 3.2);
+    const h = headG(g, p.head, p.tilt);
+    S('ellipse', { rx: 13, ry: 12.2, fill: PAPER, stroke: INK, 'stroke-width': 3.6 }, h);
+    faceDots(h, mood, { ex: mood === 'sad' ? 2 : 0, ey: mood === 'sad' ? 3 : 1.5 });
+    if (mood === 'surprised') ticks(g, p.head, 13);
+  }
+
+  /* ---- B · Big eyes ---- */
+  function drawB(g, p, mood) {
+    const R = 16.5, sh = shoulder(p), d = [p.head[0] - p.neck[0], p.head[1] - p.neck[1]], dl = Math.hypot(d[0], d[1]) || 1;
+    const hc = [p.neck[0] + d[0] / dl * (R + 2), p.neck[1] + d[1] / dl * (R + 2)];
+    for (const leg of [p.legL, p.legR]) {
+      line(g, qd(p.hip, leg[0], leg[1]), 5);
+      S('ellipse', { cx: leg[1][0] + footDir(p, leg[1]) * 3.5, cy: leg[1][1] - 2.4, rx: 6.6, ry: 3.3, fill: INK }, g);
+    }
+    line(g, `M ${P(p.hip)} Q ${P(p.ctrl)} ${P(p.neck)} L ${P(hc)}`, 5.4);
+    for (const arm of [p.armL, p.armR]) { line(g, qd(sh, arm[0], arm[1]), 4.6); S('circle', { cx: arm[1][0], cy: arm[1][1], r: 3.4, fill: INK }, g); }
+    const h = headG(g, hc, p.tilt);
+    S('circle', { r: R, fill: PAPER, stroke: INK, 'stroke-width': 4 }, h);
+    const X = 5.5, eyeY = -2.5;
+    if (mood === 'happy') {
+      for (const x of [-X, X]) line(h, `M ${x - 4.4} ${eyeY + 1.5} Q ${x} ${eyeY - 6} ${x + 4.4} ${eyeY + 1.5}`, 2.4);
+      S('path', { d: 'M -7.5 5 Q 0 17 7.5 5 Z', fill: INK, stroke: INK, 'stroke-width': 1.5, 'stroke-linejoin': 'round' }, h);
+      S('ellipse', { cx: 0, cy: 10.4, rx: 2.8, ry: 1.7, fill: '#e2685d' }, h);
+      return;
+    }
+    const ry = mood === 'surprised' ? 7.8 : 6.4, pr = mood === 'surprised' ? 1.3 : 2.3, py = mood === 'sad' ? 2.2 : 0;
+    for (const x of [-X, X]) {
+      S('ellipse', { cx: x, cy: eyeY, rx: 5.2, ry, fill: '#fff', stroke: INK, 'stroke-width': 1.8 }, h);
+      S('circle', { cx: x - Math.sign(x) * 0.9, cy: eyeY + py, r: pr, fill: INK }, h);
+    }
+    if (mood === 'neutral') line(h, 'M -3.5 9 Q 0 10.6 3.5 9', 2);
+    if (mood === 'sad') {
+      line(h, 'M -11.5 -6.5 L -1.5 -10.5', 2.2); line(h, 'M 11.5 -6.5 L 1.5 -10.5', 2.2);
+      line(h, 'M -4.5 11 Q 0 7.4 4.5 11', 2.2);
+      S('path', { d: 'M -10.5 3.5 q -2.2 3.6 0 4.6 q 2.2 -1 0 -4.6 Z', fill: '#6fbbe6' }, h);
+    }
+    if (mood === 'angry') {
+      line(h, 'M -12 -11 L -1 -5.4', 3.2); line(h, 'M 12 -11 L 1 -5.4', 3.2);
+      S('rect', { x: -6, y: 6.4, width: 12, height: 5, rx: 1.5, fill: '#fff', stroke: INK, 'stroke-width': 1.7 }, h);
+      for (const x of [-2, 2]) line(h, `M ${x} 6.4 L ${x} 11.4`, 1.2);
+    }
+    if (mood === 'surprised') { S('ellipse', { cx: 0, cy: 10.6, rx: 2.6, ry: 3.3, fill: INK }, h); ticks(g, hc, R); }
+  }
+
+  /* ---- C · Brush ---- */
+  function drawC(g, p) {
+    const fill = d => S('path', { d, fill: '#1d1d24', 'fill-rule': 'evenodd' }, g), sh = shoulder(p);
+    for (const leg of [p.legL, p.legR]) {
+      const pts = qpts(p.hip, thru(p.hip, leg[0], leg[1]), leg[1]);
+      pts.push([leg[1][0] + footDir(p, leg[1]) * 6, leg[1][1] - 0.6]);
+      fill(taper(pts, 4.8, 1));
+    }
+    fill(taper(qpts(p.neck, p.ctrl, p.hip), 6.6, 3.8));
+    for (const arm of [p.armL, p.armR]) fill(taper(qpts(sh, thru(sh, arm[0], arm[1]), arm[1]), 3.9, 0.8));
+    // scarf: the one accent, trailing away from the lean
+    const back = p.head[0] - p.neck[0] >= 0 ? -1 : 1, n = p.neck;
+    S('path', { d: taper(qpts([n[0], n[1] + 1], [n[0] + back * 9, n[1] + 5], [n[0] + back * 19, n[1] - 3]), 3.6, 0.5), fill: RED }, g);
+    // head: a ring that is heavy on one side, like a single loaded brush turn
+    const h = headG(g, p.head, p.tilt), circ = (cx, cy, r) => `M ${cx - r} ${cy} a ${r} ${r} 0 1 0 ${r * 2} 0 a ${r} ${r} 0 1 0 ${-r * 2} 0 Z`;
+    S('path', { d: circ(0, 0, 13.2) + ' ' + circ(2.3, -2.1, 8.4), fill: '#1d1d24', 'fill-rule': 'evenodd' }, h);
+  }
+
+  /* ---- D · Shapes (also draws the cast) ---- */
+  const HEADS = {
+    circle: h => S('ellipse', { rx: 13, ry: 12.4 }, h),
+    wide:   h => S('ellipse', { rx: 15.5, ry: 10.6 }, h),
+    bean:   h => S('ellipse', { rx: 9.6, ry: 14.4 }, h),
+    square: h => S('rect', { x: -12, y: -11, width: 24, height: 22, rx: 5.5 }, h),
+    tri:    h => S('path', { d: 'M -13 -10 Q 0 -14 13 -10 Q 14.5 -4 2.6 12 Q 0 14 -2.6 12 Q -14.5 -4 -13 -10 Z' }, h),
+  };
+  const TORSO = { pear: [9, 18], box: [16, 15], tri: [19, 8], slim: [8.5, 8.5] }; // width at shoulders, at hips
+  const EXTRAS = {
+    tuft:  h => { line(h, 'M -2 -12 q 0 -7 5 -8', 2.2); line(h, 'M 2 -12 q 3 -5 8 -4', 2.2); },
+    bun:   h => S('circle', { cx: 0, cy: -14.5, r: 5, fill: INK }, h),
+    cap:   h => { S('path', { d: 'M -13 -7 Q -12 -17 0 -16 Q 12 -17 13 -7 Z', fill: INK }, h); line(h, 'M 11 -7.5 L 20 -6', 2.6); },
+    quiff: h => S('path', { d: 'M -9 -10 Q -5 -24 9 -15 Q 3 -15 0 -11 Z', fill: INK }, h),
+    grey:  h => line(h, 'M -11 -6 Q -9 -15 0 -13 Q 9 -15 11 -6', 2.4, { stroke: '#9a9aa5' }),
+  };
+  function drawD(g, p, mood, c) {
+    c = c || { head: 'circle', torso: 'pear', color: '#8fc2b7' };
+    const sh = shoulder(p), thin = 2.8;
+    for (const leg of [p.legL, p.legR]) { line(g, qd(p.hip, leg[0], leg[1]), thin); line(g, `M ${P(leg[1])} l ${footDir(p, leg[1]) * 5} 0`, thin); }
+    line(g, qd(sh, p.armL[0], p.armL[1]), thin); S('circle', { cx: p.armL[1][0], cy: p.armL[1][1], r: 2, fill: INK }, g);
+    line(g, `M ${P(p.neck)} L ${P(p.head)}`, thin);
+    const tw = TORSO[c.torso] || TORSO.pear;
+    S('path', { d: taper(qpts(lerp(p.neck, p.hip, 0.06), p.ctrl, [p.hip[0], p.hip[1] + 3]), tw[0], tw[1]), fill: c.color, stroke: INK, 'stroke-width': 2.4, 'stroke-linejoin': 'round' }, g);
+    if (c.scarf) S('path', { d: taper(qpts([p.neck[0], p.neck[1] + 2], [p.neck[0] - 8, p.neck[1] + 6], [p.neck[0] - 15, p.neck[1] + 16]), 4, 1), fill: RED }, g);
+    line(g, qd(sh, p.armR[0], p.armR[1]), thin); S('circle', { cx: p.armR[1][0], cy: p.armR[1][1], r: 2, fill: INK }, g);
+    if (c.cane) line(g, `M ${P(p.armR[1])} L ${p.armR[1][0] + 5} 0`, 2.2, { stroke: '#8a6f4d' });
+    const h = headG(g, p.head, p.tilt), shape = (HEADS[c.head] || HEADS.circle)(h);
+    for (const [k, v] of Object.entries({ fill: PAPER, stroke: INK, 'stroke-width': 3.2, 'stroke-linejoin': 'round' })) shape.setAttribute(k, v);
+    const ex = c.ex == null ? 2.2 : c.ex, sp = c.sp || 4, ey = c.ey == null ? 1.5 : c.ey;
+    faceDots(h, c.face || mood, { ex, sp, ey: (c.face || mood) === 'sad' ? ey + 1.5 : ey });
+    if (c.glasses) { for (const x of [ex - sp, ex + sp]) S('circle', { cx: x, cy: ey, r: 3.5, fill: 'none', stroke: INK, 'stroke-width': 1.3 }, h); line(h, `M ${ex - sp + 3.5} ${ey} L ${ex + sp - 3.5} ${ey}`, 1.3); }
+    if (c.tache) line(h, `M ${ex - 5} ${ey + 6} Q ${ex} ${ey + 2.6} ${ex + 5} ${ey + 6}`, 2.8);
+    if (c.extra && EXTRAS[c.extra]) EXTRAS[c.extra](h);
+    if (mood === 'surprised' && !c.face) ticks(g, p.head, 14);
+  }
+
+  function row(id, draw) {
+    const svg = document.getElementById(id);
+    MOODS.forEach((m, i) => {
+      const x = 62 + i * 124;
+      S('ellipse', { cx: x, cy: 137, rx: 22, ry: 3.2, fill: INK, opacity: 0.1 }, svg);
+      draw(S('g', { transform: `translate(${x} 135)` }, svg), POSES[m], m);
+    });
+  }
+  /* ---- E · Loose pen ---- */
+  const rnd = s => { const v = Math.sin(s * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+  const noise = (seed, t) => Math.sin(t * 2.1 + rnd(seed) * 6.3) * 0.6 + Math.sin(t * 5.3 + rnd(seed + 1) * 6.3) * 0.4;
+  function resample(pts, step) { // even spacing, so the wander and pressure are smooth
+    const o = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.round(d / step));
+      for (let j = 1; j <= k; j++) o.push(lerp(a, b, j / k));
+    }
+    return o;
+  }
+  // one pen stroke: the path wanders a little and the pressure swells in the middle
+  function pen(g, pts, w, seed, o) {
+    o = o || {};
+    const amp = o.amp == null ? 0.75 : o.amp;
+    pts = resample(pts, 1.6);
+    const n = pts.length;
+    const q = pts.map((p, i) => { const t = i / (n - 1) * 3.2; return [p[0] + noise(seed, t) * amp, p[1] + noise(seed + 7, t) * amp]; });
+    const L = [], R = [];
+    for (let i = 0; i < n; i++) {
+      const a = q[Math.max(0, i - 1)], b = q[Math.min(n - 1, i + 1)], tx = b[0] - a[0], ty = b[1] - a[1], len = Math.hypot(tx, ty) || 1;
+      const u = i / (n - 1), press = (0.42 + 0.58 * Math.pow(Math.sin(Math.PI * (u * 0.9 + 0.05)), 0.5)) * (1 + 0.13 * noise(seed + 3, u * 3.5));
+      const hw = w * press / 2, nx = -ty / len * hw, ny = tx / len * hw;
+      L.push([q[i][0] + nx, q[i][1] + ny]); R.unshift([q[i][0] - nx, q[i][1] - ny]);
+    }
+    return S('path', { d: 'M ' + L.concat(R).map(P).join(' L ') + ' Z', fill: o.color || INK, opacity: o.opacity || 1 }, g);
+  }
+  // a hand-drawn loop: slightly more than one turn, spiralling a touch so the overlap shows
+  function loop(cx, cy, rx, ry, a0, turns, seed, grow) {
+    const o = [], n = 44;
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, th = a0 + u * Math.PI * 2 * turns, rr = 1 + grow * (u - 0.5) + 0.035 * noise(seed, u * 7);
+      o.push([cx + Math.cos(th) * rx * rr, cy + Math.sin(th) * ry * rr]);
+    }
+    return o;
+  }
+  const HAIR_E = {
+    tuft:  (h, c, sd) => { pen(h, qpts([-3, -c.ry + 1], [-3, -c.ry - 8], [3, -c.ry - 9]), 2, sd + 40, { amp: 0.3 }); pen(h, qpts([1, -c.ry + 1], [4, -c.ry - 6], [10, -c.ry - 4]), 2, sd + 41, { amp: 0.3 }); },
+    long:  (h, c, sd) => { pen(h, qpts([-c.rx + 2, -6], [-c.rx - 5, 6], [-c.rx - 1, 19]), 2.4, sd + 42, { amp: 0.5 }); pen(h, qpts([c.rx - 2, -6], [c.rx + 5, 6], [c.rx + 2, 20]), 2.4, sd + 43, { amp: 0.5 }); },
+    scrib: (h, c, sd) => pen(h, [[-9, -c.ry + 3], [-6, -c.ry - 4], [-3, -c.ry + 1], [0, -c.ry - 5], [3, -c.ry + 1], [6, -c.ry - 4], [9, -c.ry + 3]], 2, sd + 44, { amp: 0.4 }),
+    grey:  (h, c, sd) => pen(h, qpts([-c.rx + 1, -5], [0, -c.ry - 7], [c.rx - 1, -5]), 2.6, sd + 45, { amp: 0.4, color: '#9a9aa5' }),
+  };
+  function drawE(g, p, mood, c) {
+    c = Object.assign({ seed: 3, tint: '#f6d58a', rx: 13, ry: 12.2, eL: 4.6, eR: 6.2, gap: 5.1 }, c || {});
+    const sd = c.seed, sh = shoulder(p), face = c.face || mood;
+    // ground: a scribble, not a tidy ellipse
+    const zig = []; for (let i = 0; i <= 8; i++) zig.push([-15 + i * 3.75, 2.6 + (i % 2 ? 1.3 : -0.5)]);
+    pen(g, zig, 1.5, sd + 90, { amp: 0.5, opacity: 0.28 });
+    for (const [leg, k] of [[p.legL, 11], [p.legR, 12]]) {
+      const dir = p.dir || footDir(p, leg[1]), pts = qpts(p.hip, thru(p.hip, leg[0], leg[1]), leg[1], 14);
+      pts.push([leg[1][0] + dir * 3, leg[1][1] + 0.2], [leg[1][0] + dir * 6, leg[1][1] - 0.6]);
+      pen(g, pts, 3.4, sd + k);
+    }
+    pen(g, qpts(lerp(p.neck, p.hip, 0.06), p.ctrl, [p.hip[0], p.hip[1] + 1.5]), 4.6, sd + 13);
+    // arms start a hair away from the spine: suggested, not joined
+    pen(g, qpts([sh[0] - 1.3, sh[1] + 0.8], thru(sh, p.armL[0], p.armL[1]), p.armL[1]), 2.9, sd + 14);
+    pen(g, qpts([sh[0] + 1.3, sh[1] + 0.4], thru(sh, p.armR[0], p.armR[1]), p.armR[1]), 2.9, sd + 15);
+    if (c.cane) pen(g, [p.armR[1], [p.armR[1][0] + 2.5, p.armR[1][1] / 2], [p.armR[1][0] + 5, 0]], 2.2, sd + 16, { color: '#8a6f4d', amp: 0.3 });
+
+    const h = headG(g, p.head, p.tilt);
+    S('ellipse', { cx: 2.8, cy: 2.6, rx: c.rx * 0.97, ry: c.ry * 0.97, fill: c.tint, opacity: 0.8 }, h); // the wash, off-register
+    pen(h, loop(0, 0, c.rx, c.ry, -2.3, 1.1, sd + 20, 0.07), 3.3, sd + 21, { amp: 0.3 });
+    if (c.hair && HAIR_E[c.hair]) HAIR_E[c.hair](h, c, sd);
+
+    // eyes: never the same size, set a little off-centre (or pushed to the front edge in profile)
+    const big = face === 'surprised' ? 1.2 : 1, rL = c.eL * big, rR = c.eR * big, ey = -3.4;
+    const xL = c.profile ? 3.6 : -c.gap + 0.4, xR = c.profile ? 9.8 : c.gap + 0.6;
+    const stroke = (pts, w, k, color) => pen(h, pts, w, sd + k, { amp: 0.22, color });
+    if (face === 'happy') {
+      for (const [x, r, k] of [[xL, rL, 30], [xR, rR, 31]]) stroke(qpts([x - r * 0.95, ey + 1.6], [x, ey - r * 1.7], [x + r * 0.95, ey + 1.6]), 2.2, k);
+    } else {
+      const look = c.profile ? 1.2 : (c.look || 0), pr = face === 'surprised' ? 0.55 : 1, py = face === 'sad' ? 1.9 : 0.2;
+      for (const [x, r, k] of [[xL, rL, 30], [xR, rR, 31]]) {
+        S('ellipse', { cx: x, cy: ey, rx: r, ry: r * 1.1, fill: '#fff' }, h);
+        stroke(loop(x, ey, r, r * 1.1, -1.2 + k, 1.08, sd + k, 0.08), 1.7, k + 4);
+        S('circle', { cx: x + look - (c.profile ? 0 : Math.sign(x) * 0.7), cy: ey + py, r: (r > 5 ? 2.2 : 1.8) * pr, fill: INK }, h);
+      }
+    }
+    const mx = c.profile ? 7 : 0.5;
+    if (face === 'neutral') stroke(qpts([mx - 4, 6.6], [mx, 8.4], [mx + 4, 6]), 1.9, 50);
+    if (face === 'happy') {
+      S('path', { d: `M ${mx - 7.5} 4.8 Q ${mx} 17.5 ${mx + 7.5} 4.2 Q ${mx} 7 ${mx - 7.5} 4.8 Z`, fill: INK, stroke: INK, 'stroke-width': 1.2, 'stroke-linejoin': 'round' }, h);
+      S('ellipse', { cx: mx + 0.4, cy: 10.6, rx: 2.6, ry: 1.5, fill: '#e2685d' }, h);
+    }
+    if (face === 'sad') {
+      stroke([[xL - rL - 1, ey - 2.4], [xL + rL * 0.6, ey - rL - 2.4]], 2.1, 51); stroke([[xR + rR + 1, ey - 2.4], [xR - rR * 0.6, ey - rR - 2.4]], 2.1, 52);
+      stroke(qpts([mx - 4.5, 11], [mx, 6.8], [mx + 4.5, 10.6]), 2, 53);
+      S('path', { d: `M ${xL - rL - 1.6} ${ey + 5} q -2.2 3.8 0 4.8 q 2.2 -1 0 -4.8 Z`, fill: '#6fbbe6' }, h);
+    }
+    if (face === 'angry') {
+      stroke([[xL - rL - 1.5, ey - rL - 2.6], [xL + rL * 0.85, ey - rL * 0.3]], 3.1, 54); stroke([[xR + rR + 1.5, ey - rR - 2.6], [xR - rR * 0.85, ey - rR * 0.3]], 3.1, 55);
+      stroke([[mx - 6.5, 7.8], [mx - 3.4, 5.9], [mx - 0.2, 8.1], [mx + 3, 5.9], [mx + 6.3, 7.9]], 2, 56);
+    }
+    if (face === 'surprised') S('ellipse', { cx: mx, cy: 11.2, rx: 2.4, ry: 3.2, fill: INK }, h);
+    if (mood === 'surprised') ticks(g, p.head, c.ry + 1);
+  }
+  row('rowE', drawE);
+
+  POSES.walk = { hip: [0, -46], ctrl: [0, -63], neck: [3, -80], head: [5, -93], tilt: 5, dir: 1,
+                 armL: [[-7, -63], [-12, -50]], armR: [[8, -64], [15, -55]], legL: [[-4, -24], [-13, -3]], legR: [[8, -25], [14, -1]] };
+  const PEOPLE = [
+    { pose: 'happy',     s: 0.72, c: { seed: 11, tint: '#f4b6c2', rx: 14.5, ry: 13.5, eL: 5.8, eR: 6.6, gap: 6, hair: 'tuft' } },
+    { pose: 'neutral',   s: 1.12, c: { seed: 23, tint: '#a9c4ea', rx: 10.4, ry: 14.2, eL: 4.4, eR: 3.4, gap: 3.9, hair: 'long' } },
+    { pose: 'angry',     s: 0.96, c: { seed: 37, tint: '#b8dba6', rx: 15.6, ry: 11, eL: 4.2, eR: 5.6, gap: 7, face: 'happy' } },
+    { pose: 'walk',      s: 1.0,  c: { seed: 41, tint: '#f6c08a', profile: true, eL: 4.3, eR: 5.6, face: 'neutral' } },
+    { pose: 'sad',       s: 0.88, c: { seed: 53, tint: '#cdc3e6', eL: 5.2, eR: 4.4, hair: 'grey', cane: true, face: 'neutral' } },
+    { pose: 'surprised', s: 1.04, c: { seed: 67, tint: '#9ad6cf', rx: 12, ry: 12.8, eL: 6.4, eR: 4.2, hair: 'scrib' } },
+  ];
+  const e2 = document.getElementById('rowE2');
+  PEOPLE.forEach((m, i) => drawE(S('g', { transform: `translate(${51.7 + i * 103.3} 155) scale(${m.s})` }, e2), POSES[m.pose], m.pose, m.c));
+
+  row('rowA', drawA); row('rowB', drawB); row('rowC', drawC); row('rowD', drawD);
+
+  /* The cast: who they are is silhouette + stance, not facial detail. */
+  const CAST = [
+    { pose: 'happy',     s: 0.74, c: { head: 'circle', torso: 'slim', color: '#f0b64a', extra: 'tuft', sp: 4.6, face: 'happy' } },             // Pip — small, bouncy
+    { pose: 'sad',       s: 1.14, c: { head: 'bean', torso: 'slim', color: '#7d8fb8', sp: 3.1, scarf: true, face: 'neutral', ex: 2.6 } },      // Mo — tall, slouching
+    { pose: 'angry',     s: 0.96, c: { head: 'wide', torso: 'pear', color: '#d98a6a', extra: 'bun', sp: 5.2, face: 'happy' } },               // Bea — hands on hips, cheerful
+    { pose: 'neutral',   s: 1.0,  c: { head: 'square', torso: 'box', color: '#6f9bc4', extra: 'cap', tache: true, face: 'neutral' } },         // Gus — solid, unmoved
+    { pose: 'surprised', s: 1.04, c: { head: 'tri', torso: 'tri', color: '#9a86c8', extra: 'quiff', sp: 4.2, ey: -2, face: 'angry' } },        // Zed — sharp, theatrical
+    { pose: 'sad',       s: 0.9, c: { head: 'circle', torso: 'pear', color: '#a9bf8f', extra: 'grey', glasses: true, cane: true, face: 'neutral', ex: 2.5, sp: 4.6 } }, // Nan — stooped, kind
+  ];
+  const cast = document.getElementById('cast');
+  CAST.forEach((m, i) => {
+    const x = 51.7 + i * 103.3;
+    S('ellipse', { cx: x, cy: 157, rx: 22 * m.s, ry: 3.2, fill: INK, opacity: 0.1 }, cast);
+    drawD(S('g', { transform: `translate(${x} 155) scale(${m.s})` }, cast), POSES[m.pose], m.pose, m.c);
+  });
+})();
+</script>
+</body>
+</html>
